@@ -3044,10 +3044,11 @@ int main(int argc, char** argv) {
   headerfi = initFileIterator(NULL, headerfile);
   headerln = readcsvlines(NULL, headerfi, '\t', 1, &headercsv);
   for(k=2; k < headercsv[0]->noofstrings; k++) {
-    char idstr[]="toBeReplaced";
-    strcpy(idstr, headercsv[0]->strings[k].str);
-    char *token = strtok(idstr, "_");
-    int i = atoi(token);
+    // char idstr[]="toBeReplaced";
+    // strcpy(idstr, headercsv[0]->strings[k].str);
+    // char *token = strtok(idstr, "_");
+    // int i = atoi(token);
+    int i = atoi(headercsv[0]->strings[k].str);
     if (nfo.groups<(i+1))
     {
       nfo.groups=i+1;
@@ -3065,10 +3066,11 @@ int main(int argc, char** argv) {
     subgroupNames_int[i] = i;
   }
   for(k=2; k < headercsv[0]->noofstrings; k++) {
-    char idstr[]="toBeReplaced";
-    strcpy(idstr, headercsv[0]->strings[k].str);
-    char *token = strtok(idstr, "_");
-    int i = atoi(token);
+    // char idstr[]="toBeReplaced";
+    // strcpy(idstr, headercsv[0]->strings[k].str);
+    // char *token = strtok(idstr, "_");
+    // int i = atoi(token);
+    int i = atoi(headercsv[0]->strings[k].str);
     subgroupID[i] = ALLOCMEMORY(NULL, subgroupID[i], int, subgroupSize[i]+1);
     subgroupID[i][subgroupSize[i]] = k-2;
     subgroupSize[i]++;
