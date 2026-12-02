@@ -21,6 +21,7 @@ parser.add_argument('-b', '--subset', metavar='FILE', help='(optional) the subse
 parser.add_argument('-g', "--groupinfo", help='(optional) the input group information table',)
 parser.add_argument('-o', "--output", help='the output directory',)
 # system
+parser.add_argument('-z',"--rapidgzip", help='(optional) set to True if the input methylation data is compressed with gzip', default=False)
 parser.add_argument('-t', "--threads", type=int, default=1, help='(optional) number of threads',)
 parser.add_argument('-s', "--seed", type=int, default=1, help='(optional) set seed for random generator',)
 parser.add_argument('-O', "--outputImputed", type=lambda x: (str(x).lower() == 'true'), default=False, help='(optional) True or False, save the CpG methylation matrix with imputed values as imputed.tsv',)
@@ -101,7 +102,7 @@ def getMetilene():
 # Run
 ###################################################################################################
 def inputHeader(args):
-    cols = pd.read_table(args.input, nrows=0)
+    cols = pd.read_table(args.input, nrows=0, compression='gzip' if getattr(args, 'rapidgzip', False) else 'infer')
     groupinfo = getattr(args, 'groupinfo', None)
     if isinstance(groupinfo, (str, os.PathLike)):
         selected = list(pd.read_table(groupinfo, dtype={'ID': str})['ID'])
@@ -122,13 +123,20 @@ def inputHeader(args):
 
 
 def inputCommand(args):
+    compressed = getattr(args, 'rapidgzip', False)
+    prefix = ''
+    if compressed:
+        prefix = 'rapidgzip -d -c -P '+str(args.threads)+' '+shlex.quote(args.input)+' | '
     if args.subset is None and not isinstance(getattr(args, 'groupinfo', None), (str, os.PathLike)):
-        return '', shlex.quote(args.input)
+        return (prefix, '/dev/stdin') if compressed else ('', shlex.quote(args.input))
     selected = set(inputHeader(args).columns[2:])
-    columns = pd.read_table(args.input, nrows=0).columns
+    columns = pd.read_table(args.input, nrows=0, compression='gzip' if compressed else 'infer').columns
     fields = [1, 2]+[i+1 for i, sample in enumerate(columns) if i >= 2 and sample in selected]
-    return ('cut -f'+','.join(map(str, fields))+' '+shlex.quote(args.input)+' | ', '/dev/stdin')
-
+    prefix += 'cut -f'+','.join(map(str, fields))
+    if not compressed:
+        prefix += ' '+shlex.quote(args.input)
+    return prefix+' | ', '/dev/stdin'
+    
 
 def preprocess(args, headerfile, ifsup, grpinfo=None):
     # if args.skipMetilene:
@@ -368,9 +376,9 @@ def processOutput(args, ifsup, anno='F'):
         
         ntest = int(pd.read_table(args.output+'/DMRs.tsv',nrows=0,skiprows=1).columns[0].split(':')[-1])
         if args.groupinfo:
-            mout = addANOVA(mout, args.input, args.groupinfo, args.output+'/DMR-met.tsv', args.anova, ntest, args.threads, args.pandarallel, args.subset)
+            mout = addANOVA(mout, args.input, args.groupinfo, args.output+'/DMR-met.tsv', args.anova, ntest, args.threads, args.pandarallel, args.rapidgzip, args.subset)
         else:
-            mout = addANOVA(mout, args.input, args.output+'/clusters.tsv', args.output+'/DMR-met.tsv', args.anova, ntest, args.threads, args.pandarallel, args.subset)
+            mout = addANOVA(mout, args.input, args.output+'/clusters.tsv', args.output+'/DMR-met.tsv', args.anova, ntest, args.threads, args.pandarallel, args.rapidgzip, args.subset)
         # mout = mout.loc[mout['p-kwt']<args.anova]
 
     # print('# of processed DMRs:',mout.shape[0])
@@ -406,11 +414,11 @@ def adjust_BH(x, m):
     rnkdf[2] = newP
     return x.map(rnkdf[2].to_dict())
     
-def addANOVA(dmrs, met, grp, dmrmet_path, anova, ntest, nthreads, pandarallel, subset=None):
+def addANOVA(dmrs, met, grp, dmrmet_path, anova, ntest, nthreads, pandarallel, rapidgzip, subset=None):
     dmrs['dmrid'] = dmrs['chr'].astype(str)+':'+dmrs['start'].astype(str)+'-'+dmrs['stop'].astype(str)
 
     dmrs[['chr','start','stop']].to_csv(dmrmet_path+'.bed', sep='\t', header=False, index=False)
-    prefix, metinput = inputCommand(argparse.Namespace(input=met, subset=subset, groupinfo=grp))
+    prefix, metinput = inputCommand(argparse.Namespace(input=met, subset=subset, groupinfo=grp, rapidgzip=rapidgzip, threads=nthreads))
     os.system(prefix+shlex.quote(os.path.realpath(__file__).replace('metilene3.py','bedavg'))+' '+metinput+' '+shlex.quote(dmrmet_path+'.bed')+' '+shlex.quote(dmrmet_path))
     os.remove(dmrmet_path+".bed")
     
@@ -1244,7 +1252,7 @@ def checkParams(args):
             msg = 'ERROR: please check the format of the table of group information and provide a tab-separated tsv file.'
 
     try:
-        pd.read_table(args.input, nrows=1)
+        pd.read_table(args.input, nrows=1, compression='gzip' if args.rapidgzip else 'infer')
     except:
         msg = 'ERROR: please check the format of the input matrix and provide a tab-separated tsv file.'
 
